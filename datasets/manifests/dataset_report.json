@@ -1,0 +1,54 @@
+{
+  "total_samples": 600,
+  "datasets": [
+    "AVLips-v1.0"
+  ],
+  "class_distribution": {
+    "real": 300,
+    "fake": 300
+  },
+  "manipulation_types": {
+    "real": 300,
+    "lip_sync_fake": 300
+  },
+  "split_counts": {
+    "train": 420,
+    "test": 90,
+    "val": 90
+  },
+  "split_class_breakdown": {
+    "train": {
+      "total": 420,
+      "real": 210,
+      "fake": 210,
+      "unique_identities": 420
+    },
+    "val": {
+      "total": 90,
+      "real": 45,
+      "fake": 45,
+      "unique_identities": 90
+    },
+    "test": {
+      "total": 90,
+      "real": 45,
+      "fake": 45,
+      "unique_identities": 90
+    }
+  },
+  "modality_availability": {
+    "paired_audio_video": 600,
+    "audio_only": 0,
+    "video_only": 0,
+    "missing_both": 0
+  },
+  "leakage_check": {
+    "duplicate_sample_ids": 0,
+    "train_val_identity_overlap": 0,
+    "train_test_identity_overlap": 0,
+    "val_test_identity_overlap": 0,
+    "leakage_free": true
+  },
+  "failed_or_corrupted_samples": 0,
+  "mean_face_detection_rate": 0.9997
+}

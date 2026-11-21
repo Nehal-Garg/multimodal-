@@ -1,0 +1,102 @@
+{
+  "device": "CPU (Intel Core Ultra)",
+  "clip_duration_sec": 4.0,
+  "video_frames_per_clip": 16,
+  "pytorch_fp32": {
+    "model_size_mb": 55.54,
+    "latency": {
+      "mean_ms": 194.18,
+      "p50_ms": 169.04,
+      "p95_ms": 273.52,
+      "throughput_clips_per_sec": 5.15
+    },
+    "test_metrics": {
+      "accuracy": 0.7111111111111111,
+      "precision": 0.88,
+      "recall": 0.4888888888888889,
+      "f1": 0.6285714285714286,
+      "roc_auc": 0.8523456790123456,
+      "ece": 0.07541214591927006,
+      "confusion_matrix": [
+        [
+          42,
+          3
+        ],
+        [
+          23,
+          22
+        ]
+      ],
+      "num_samples": 90
+    }
+  },
+  "onnx_fp32": {
+    "model_size_mb": 55.68,
+    "latency": {
+      "mean_ms": 28.85,
+      "p50_ms": 28.37,
+      "p95_ms": 34.73,
+      "throughput_clips_per_sec": 34.66
+    },
+    "consistency_vs_pytorch": {
+      "single_sample_abs_logit_diff": 1e-06,
+      "max_abs_logit_diff": 5.8e-05,
+      "mean_abs_prob_diff": 0.0,
+      "prediction_agreement": 1.0
+    },
+    "test_metrics": {
+      "accuracy": 0.7111111111111111,
+      "precision": 0.88,
+      "recall": 0.4888888888888889,
+      "f1": 0.6285714285714286,
+      "roc_auc": 0.8523456790123456,
+      "ece": 0.07541206594970491,
+      "confusion_matrix": [
+        [
+          42,
+          3
+        ],
+        [
+          23,
+          22
+        ]
+      ],
+      "num_samples": 90
+    }
+  },
+  "onnx_int8": {
+    "supported": true,
+    "backend": "onnxruntime_int8",
+    "model_size_mb": 17.4,
+    "latency": {
+      "mean_ms": 134.93,
+      "p50_ms": 135.21,
+      "p95_ms": 157.25,
+      "throughput_clips_per_sec": 7.41
+    },
+    "consistency_vs_pytorch": {
+      "max_abs_logit_diff": 10.019054,
+      "mean_abs_prob_diff": 0.187045,
+      "prediction_agreement": 0.6444
+    },
+    "test_metrics": {
+      "accuracy": 0.6888888888888889,
+      "precision": 0.673469387755102,
+      "recall": 0.7333333333333333,
+      "f1": 0.7021276595744681,
+      "roc_auc": 0.7916049382716048,
+      "ece": 0.1411093148920271,
+      "confusion_matrix": [
+        [
+          29,
+          16
+        ],
+        [
+          12,
+          33
+        ]
+      ],
+      "num_samples": 90
+    }
+  }
+}

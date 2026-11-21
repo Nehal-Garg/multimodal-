@@ -224,7 +224,8 @@ def train_model(
             f"[{kind}] Epoch {epoch:02d}/{train_cfg.epochs:02d} | "
             f"train_loss={train_loss:.4f} val_loss={val_loss:.4f} "
             f"val_acc={val_metrics['accuracy']:.4f} val_f1={val_metrics['f1']:.4f} "
-            f"val_auc={val_metrics['roc_auc']} ({ep_time:.1f}s)"
+            f"val_auc={val_metrics['roc_auc']} ({ep_time:.1f}s)",
+            flush=True,
         )
 
         if score > best_score:

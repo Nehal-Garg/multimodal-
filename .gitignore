@@ -6,5 +6,8 @@ frontend/dist/
 datasets/raw/
 datasets/extracted/
 datasets/processed/
+checkpoints/*.pt
+checkpoints/*.onnx
+!checkpoints/face_detection_yunet_2023mar.onnx
 *.tmp
 .DS_Store

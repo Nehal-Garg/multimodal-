@@ -1,0 +1,93 @@
+{
+  "clean": {
+    "description": "Unperturbed test inputs",
+    "accuracy": 0.7111,
+    "precision": 0.88,
+    "recall": 0.4889,
+    "f1": 0.6286,
+    "roc_auc": 0.8523,
+    "ece": 0.0754,
+    "auc_drop_vs_clean": 0.0,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.8444,
+    "selective_accuracy": 0.7632
+  },
+  "audio_noise_light": {
+    "description": "Audio noise perturbation (sigma=0.20)",
+    "accuracy": 0.7556,
+    "precision": 0.8485,
+    "recall": 0.6222,
+    "f1": 0.7179,
+    "roc_auc": 0.8336,
+    "ece": 0.0558,
+    "auc_drop_vs_clean": 0.0188,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.8556,
+    "selective_accuracy": 0.7922
+  },
+  "audio_noise_heavy": {
+    "description": "Audio noise perturbation (sigma=0.45)",
+    "accuracy": 0.7222,
+    "precision": 0.8846,
+    "recall": 0.5111,
+    "f1": 0.6479,
+    "roc_auc": 0.8232,
+    "ece": 0.0892,
+    "auc_drop_vs_clean": 0.0291,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.7444,
+    "selective_accuracy": 0.7463
+  },
+  "audio_resampling": {
+    "description": "Audio narrowband resampling/compression",
+    "accuracy": 0.7444,
+    "precision": 0.7895,
+    "recall": 0.6667,
+    "f1": 0.7229,
+    "roc_auc": 0.7911,
+    "ece": 0.0577,
+    "auc_drop_vs_clean": 0.0612,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.8556,
+    "selective_accuracy": 0.7662
+  },
+  "video_compression": {
+    "description": "Video spatial compression/blur degradation",
+    "accuracy": 0.7778,
+    "precision": 0.8205,
+    "recall": 0.7111,
+    "f1": 0.7619,
+    "roc_auc": 0.8202,
+    "ece": 0.1068,
+    "auc_drop_vs_clean": 0.0321,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.6444,
+    "selective_accuracy": 0.8448
+  },
+  "video_frame_drop": {
+    "description": "Video 35% temporal frame drop / freeze",
+    "accuracy": 0.7222,
+    "precision": 0.8571,
+    "recall": 0.5333,
+    "f1": 0.6575,
+    "roc_auc": 0.8454,
+    "ece": 0.0522,
+    "auc_drop_vs_clean": 0.0069,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.8111,
+    "selective_accuracy": 0.7808
+  },
+  "av_desync_350ms": {
+    "description": "Audio-video desynchronization (+350ms shift)",
+    "accuracy": 0.6889,
+    "precision": 0.8696,
+    "recall": 0.4444,
+    "f1": 0.5882,
+    "roc_auc": 0.84,
+    "ece": 0.089,
+    "auc_drop_vs_clean": 0.0123,
+    "abstention_threshold": 0.65,
+    "selective_coverage": 0.8444,
+    "selective_accuracy": 0.75
+  }
+}

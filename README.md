@@ -83,7 +83,8 @@ python -m pytest -v tests/
 ### 6. Launch Full-Stack Web Application
 ```powershell
 # Terminal 1 — FastAPI Backend (http://127.0.0.1:8000)
-uvicorn backend.main:app --host 127.0.0.1 --port 8000
+# Note: Use `python -m uvicorn` (not bare `uvicorn.exe`) on Windows 11 with Smart App Control.
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 
 # Terminal 2 — React + Vite Dashboard (http://127.0.0.1:5173)
 npm --prefix frontend run dev

@@ -267,7 +267,7 @@ def main() -> None:
         processed_rows.append(row)
 
         if i % 25 == 0 or i == len(records):
-            print(f"[preprocess] {i}/{len(records)} processed | valid={len(valid_records)} failed={len(missing_issues)}")
+            print(f"[preprocess] {i}/{len(records)} processed | valid={len(valid_records)} failed={len(missing_issues)}", flush=True)
 
     # Save manifests & splits including `feature_path`
     manifests_dir.mkdir(parents=True, exist_ok=True)

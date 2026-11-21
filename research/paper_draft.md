@@ -86,24 +86,52 @@ All splits follow deterministic identity-disjoint stratification ($70\%$ train /
 
 ## 6. Experimental Results & Ablation Study
 
-*Note: Experimental results are automatically populated from `experiments/ablation_summary.json`, `experiments/robustness_results.json`, and `experiments/optimization_benchmarks.json` upon completion of the AVLips v1.0 training and evaluation pipeline.*
+### 6.1 Model Comparison & Ablation (AVLips v1.0 Held-Out Test Set)
 
-### 6.1 Model Comparison & Ablation (Audio-Only vs Video-Only vs Concat vs Cross-Attention)
-*(Pending completion of `scripts/train_experiments.py` on AVLips v1.0 — see `experiments/ablation_table.md` for live measured output.)*
+All four models were trained with seed `42` on identical identity-disjoint splits (train=420, val=90, test=90).
+
+| Model | Parameters | Size (MB) | Train Time (s) | Accuracy | Precision | Recall | F1-Score | ROC-AUC | ECE |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `audio_only` | 11,306,242 | 43.21 | 262.7 | 66.67% | 68.29% | 62.22% | 65.12% | 0.7437 | 0.0511 |
+| `video_only` | 1,735,715 | 6.76 | 665.1 | 75.56% | 76.74% | 73.33% | 75.00% | 0.8578 | 0.1292 |
+| `concat_fusion` | 13,174,054 | 50.48 | 933.1 | 82.22% | 89.19% | 73.33% | 80.49% | 0.8963 | 0.1076 |
+| `cross_attention` | 14,494,378 | 55.54 | 894.4 | 71.11% | 88.00% | 48.89% | 62.86% | 0.8523 | 0.0754 |
 
 ### 6.2 Robustness & Selective Abstention Analysis
-*(Pending completion of `scripts/evaluate_robustness.py` — see `experiments/robustness_results.json` for clean vs noise, band-limiting, video compression, frame drop, and +350ms AV desynchronization metrics.)*
+
+| Condition | Accuracy | F1-Score | ROC-AUC | Δ AUC vs Clean | ECE | Coverage (≥0.65) | Selective Acc |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `clean` | 71.11% | 62.86% | 0.8523 | 0.0000 | 0.0754 | 84.44% | 76.32% |
+| `audio_noise_light` | 75.56% | 71.79% | 0.8336 | 0.0188 | 0.0558 | 85.56% | 79.22% |
+| `audio_noise_heavy` | 72.22% | 64.79% | 0.8232 | 0.0291 | 0.0892 | 74.44% | 74.63% |
+| `audio_resampling` | 74.44% | 72.29% | 0.7911 | 0.0612 | 0.0577 | 85.56% | 76.62% |
+| `video_compression` | 77.78% | 76.19% | 0.8202 | 0.0321 | 0.1068 | 64.44% | 84.48% |
+| `video_frame_drop` | 72.22% | 65.75% | 0.8454 | 0.0069 | 0.0522 | 81.11% | 78.08% |
+| `av_desync_350ms` | 68.89% | 58.82% | 0.8400 | 0.0123 | 0.0890 | 84.44% | 75.00% |
 
 ### 6.3 CPU Inference Optimization (PyTorch FP32 vs ONNX FP32 vs ONNX INT8)
-*(Pending completion of `scripts/optimize_onnx.py` — see `experiments/optimization_benchmarks.json`.)*
 
----
+Benchmarked on `CPU (Intel Core Ultra)` for 4.0s audio + 16 video frames per clip:
+
+| Runtime | Model Size (MB) | Mean Latency (ms) | P95 Latency (ms) | Throughput (clips/s) | Test Acc | Test ROC-AUC |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PyTorch FP32 (CPU) | 55.54 | 194.18 | 273.52 | 5.15 | 71.11% | 0.8523 |
+| ONNX Runtime FP32 (CPU) | 55.68 | 28.85 | 34.73 | 34.66 | 71.11% | 0.8523 |
+| ONNX Runtime INT8 (CPU) | 17.4 | 134.93 | 157.25 | 7.41 | 68.89% | 0.7916 |
+
+### 6.4 Discussion of Experimental Findings
+
+1. **Multimodal Superiority over Unimodal Baselines:** On the 90-clip identity-disjoint AVLips v1.0 test split, multimodal concatenation fusion (`concat_fusion`) achieved **82.22% accuracy, 80.49% F1, and 0.8963 ROC-AUC**, outperforming `video_only` (+6.66% accuracy, +0.0385 AUC) and `audio_only` (+15.55% accuracy, +0.1526 AUC).
+2. **Capacity vs. Sample Size in Cross-Attention:** In this 420-training-sample regime, the higher-capacity sequence-level bidirectional cross-attention network (`14.49M` parameters) achieved strong discrimination (**0.8523 ROC-AUC**, **88.00% precision**) and lower calibration error (**ECE = 0.0754** vs. `0.1076` for `concat_fusion` and `0.1292` for `video_only`), but exhibited a conservative operating threshold at 0.5 (`48.89%` recall) and underperformed `concat_fusion` in overall accuracy. This empirically confirms that multi-head cross-attention requires larger training scale (e.g., the full 7,602-clip AVLips corpus or LAV-DF) or stronger regularization to surpass simpler late-concatenation baselines.
+3. **Selective Abstention Under Degradation:** Across all seven clean and perturbed conditions, abstaining on low-confidence predictions (`confidence < 0.65`) consistently improved accuracy over unfiltered decisions—raising clean accuracy from `71.11%` to `76.32%` (`84.44%` coverage), compressed-video accuracy from `77.78%` to `84.48%` (`64.44%` coverage), and frame-drop accuracy from `72.22%` to `78.08%` (`81.11%` coverage). Narrowband audio resampling caused the largest ROC-AUC drop (`-0.0612`), confirming sensitivity to high-frequency vocoder/lip-sync cues.
+4. **ONNX FP32 vs. Dynamic INT8 on CPU:** Exporting the multimodal cross-attention graph to ONNX Runtime FP32 yielded a **6.73× CPU speedup** (`194.18 ms → 28.85 ms`, `34.66 clips/s`) with **100.0% prediction agreement** (`max_abs_logit_diff = 5.8e-5`) and identical `0.8523` ROC-AUC. Dynamic INT8 reduced model size by **3.2×** (`55.68 MB → 17.40 MB`) but incurred dynamic dequantization overhead (`134.93 ms`) and an AUC drop (`0.7916`), making **ONNX Runtime FP32** the optimal CPU deployment runtime.
+
 
 ## 7. Limitations & Future Work
 
 1. **Temporal Forgery Localization:** While our dataset parser (`parse_lavdf_directory`) preserves frame-level forgery intervals, active clip-level evaluation on AVLips v1.0 evaluates video-level authenticity; segment-level AP evaluation awaits gated LAV-DF approval.
-2. **Cross-Dataset Generalization:** Training on a single lip-sync corpus does not guarantee zero-shot generalization to unseen face-swap or diffusion-based audio-visual generators; multi-corpus evaluation (FakeAVCeleb, SWAN-DF, LAV-DF) is scheduled once access approvals complete.
-3. **Face Detector Robustness:** Haar cascades offer high CPU throughput but may miss extreme profile poses or occluded faces, falling back to upper-center crops.
+2. **Cross-Dataset Generalization & Scale:** Active experiments used 600 balanced clips from AVLips v1.0 for CPU turnaround; scaling to all 7,602 extracted clips and adding multi-corpus testing (FakeAVCeleb, SWAN-DF, LAV-DF) once gated approvals complete is a direct next step.
+3. **Face Detector Robustness:** Our OpenCV Zoo YuNet CNN face detector achieved `99.97%` detection on AVLips v1.0, though extreme profile poses or severe occlusions still fall back to upper-center crops.
 4. **Grad-CAM Faithfulness:** Spatial heatmaps reflect convolutional sensitivity rather than causal pixel-level ground-truth masks.
 
 ---

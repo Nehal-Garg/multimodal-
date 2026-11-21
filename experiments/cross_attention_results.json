@@ -1,0 +1,163 @@
+{
+  "model_kind": "cross_attention",
+  "checkpoint_path": "D:\\MultiModal-Deepfake-Detection\\checkpoints\\multimodal_cross_attention.pt",
+  "num_parameters": 14494378,
+  "checkpoint_size_mb": 55.54,
+  "training_time_sec": 894.43,
+  "epochs_completed": 8,
+  "seed": 42,
+  "calibration": {
+    "temperature": 4.1767778253335806,
+    "nll_before": 1.0652309634684278,
+    "nll_after": 0.5709049132660687,
+    "ece_before": 0.27379644913927714,
+    "ece_after": 0.0896746146952425
+  },
+  "val_metrics_raw": {
+    "accuracy": 0.6777777777777778,
+    "precision": 0.8076923076923077,
+    "recall": 0.4666666666666667,
+    "f1": 0.5915492957746479,
+    "roc_auc": 0.8434567901234569,
+    "ece": 0.27379644800805386,
+    "confusion_matrix": [
+      [
+        40,
+        5
+      ],
+      [
+        24,
+        21
+      ]
+    ],
+    "num_samples": 90
+  },
+  "val_metrics_calibrated": {
+    "accuracy": 0.6777777777777778,
+    "precision": 0.8076923076923077,
+    "recall": 0.4666666666666667,
+    "f1": 0.5915492957746479,
+    "roc_auc": 0.8434567901234569,
+    "ece": 0.08967461503214304,
+    "confusion_matrix": [
+      [
+        40,
+        5
+      ],
+      [
+        24,
+        21
+      ]
+    ],
+    "num_samples": 90
+  },
+  "test_metrics": {
+    "accuracy": 0.7111111111111111,
+    "precision": 0.88,
+    "recall": 0.4888888888888889,
+    "f1": 0.6285714285714286,
+    "roc_auc": 0.8523456790123456,
+    "ece": 0.07541214310460624,
+    "confusion_matrix": [
+      [
+        42,
+        3
+      ],
+      [
+        23,
+        22
+      ]
+    ],
+    "num_samples": 90
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 1.19457,
+      "val_loss": 0.6824,
+      "val_accuracy": 0.54444,
+      "val_precision": 0.52439,
+      "val_recall": 0.95556,
+      "val_f1": 0.67717,
+      "val_roc_auc": 0.65284,
+      "epoch_sec": 76.64
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.00049,
+      "val_loss": 0.86955,
+      "val_accuracy": 0.56667,
+      "val_precision": 0.5375,
+      "val_recall": 0.95556,
+      "val_f1": 0.688,
+      "val_roc_auc": 0.73037,
+      "epoch_sec": 77.66
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.70339,
+      "val_loss": 0.65575,
+      "val_accuracy": 0.66667,
+      "val_precision": 0.6087,
+      "val_recall": 0.93333,
+      "val_f1": 0.73684,
+      "val_roc_auc": 0.81432,
+      "epoch_sec": 83.15
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.43635,
+      "val_loss": 1.17097,
+      "val_accuracy": 0.65556,
+      "val_precision": 0.61667,
+      "val_recall": 0.82222,
+      "val_f1": 0.70476,
+      "val_roc_auc": 0.82123,
+      "epoch_sec": 129.81
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.4407,
+      "val_loss": 1.28876,
+      "val_accuracy": 0.67778,
+      "val_precision": 0.63793,
+      "val_recall": 0.82222,
+      "val_f1": 0.71845,
+      "val_roc_auc": 0.78765,
+      "epoch_sec": 132.47
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.37162,
+      "val_loss": 1.06523,
+      "val_accuracy": 0.67778,
+      "val_precision": 0.80769,
+      "val_recall": 0.46667,
+      "val_f1": 0.59155,
+      "val_roc_auc": 0.84346,
+      "epoch_sec": 131.76
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.24727,
+      "val_loss": 1.03572,
+      "val_accuracy": 0.76667,
+      "val_precision": 0.74,
+      "val_recall": 0.82222,
+      "val_f1": 0.77895,
+      "val_roc_auc": 0.82025,
+      "epoch_sec": 133.2
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.25934,
+      "val_loss": 1.62732,
+      "val_accuracy": 0.68889,
+      "val_precision": 0.62687,
+      "val_recall": 0.93333,
+      "val_f1": 0.75,
+      "val_roc_auc": 0.82123,
+      "epoch_sec": 129.57
+    }
+  ]
+}

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List
 
+import math
 import cv2
-import librosa
 import numpy as np
 import torch
+from scipy.signal import resample_poly
 from torch.utils.data import DataLoader
 
 from mm_deepfake.models.calibration import compute_ece, sigmoid_np
@@ -25,9 +26,10 @@ def add_waveform_noise(waveform: np.ndarray, snr_db: float = 15.0, seed: int = 4
 
 
 def resample_degrade_waveform(waveform: np.ndarray, orig_sr: int = 16000, target_low_sr: int = 8000) -> np.ndarray:
-    """Simulate narrowband telephony/compression via downsampling and upsampling."""
-    low = librosa.resample(waveform, orig_sr=orig_sr, target_sr=target_low_sr)
-    restored = librosa.resample(low, orig_sr=target_low_sr, target_sr=orig_sr)
+    """Simulate narrowband telephony/compression via polyphase downsampling and upsampling."""
+    g1 = math.gcd(orig_sr, target_low_sr)
+    low = resample_poly(waveform, target_low_sr // g1, orig_sr // g1)
+    restored = resample_poly(low, orig_sr // g1, target_low_sr // g1)
     if restored.shape[0] > waveform.shape[0]:
         restored = restored[: waveform.shape[0]]
     elif restored.shape[0] < waveform.shape[0]:
