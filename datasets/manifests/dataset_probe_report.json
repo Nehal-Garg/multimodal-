@@ -1,0 +1,526 @@
+{
+  "huggingface": [
+    {
+      "name": "LAV-DF",
+      "repo_id": "ControlNet/LAV-DF",
+      "status": 200,
+      "gated": "auto",
+      "private": false,
+      "license": "cc",
+      "num_siblings": 5,
+      "top_files": [
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "CITATION.cff",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "LAV-DF.tar",
+          "type": "file",
+          "size_mb": 24420.93
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "TERMS_AND_CONDITIONS.md",
+          "type": "file",
+          "size_mb": 0.0
+        }
+      ]
+    },
+    {
+      "name": "AV-Deepfake1M",
+      "repo_id": "ControlNet/AV-Deepfake1M",
+      "status": 200,
+      "gated": "manual",
+      "private": false,
+      "license": "cc",
+      "num_siblings": 396,
+      "top_files": [
+        {
+          "path": "test",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "train",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "val",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "CITATION.cff",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "LICENSE",
+          "type": "file",
+          "size_mb": 0.02
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "TERMS_AND_CONDITIONS.md",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "test_files.txt",
+          "type": "file",
+          "size_mb": 3.6
+        },
+        {
+          "path": "train_metadata.json",
+          "type": "file",
+          "size_mb": 238.3
+        },
+        {
+          "path": "train_metadata.zip",
+          "type": "file",
+          "size_mb": 657.67
+        },
+        {
+          "path": "val_metadata.json",
+          "type": "file",
+          "size_mb": 18.22
+        },
+        {
+          "path": "val_metadata.zip",
+          "type": "file",
+          "size_mb": 60.38
+        }
+      ]
+    },
+    {
+      "name": "AV-Deepfake1M++",
+      "repo_id": "ControlNet/AV-Deepfake1M-PlusPlus",
+      "status": 200,
+      "gated": "manual",
+      "private": false,
+      "license": "other",
+      "num_siblings": 1397,
+      "top_files": [
+        {
+          "path": "testA",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "testB",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "train",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "val",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.08
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "testA_files.txt",
+          "type": "file",
+          "size_mb": 9.48
+        },
+        {
+          "path": "testB_files.txt",
+          "type": "file",
+          "size_mb": 0.53
+        },
+        {
+          "path": "train_metadata.json",
+          "type": "file",
+          "size_mb": 531.22
+        },
+        {
+          "path": "val_metadata.json",
+          "type": "file",
+          "size_mb": 37.29
+        }
+      ]
+    },
+    {
+      "name": "Mega-MMDF",
+      "repo_id": "zaqxsw0526/MMDF",
+      "status": 200,
+      "gated": "auto",
+      "private": false,
+      "license": "cc-by-nc-4.0",
+      "num_siblings": 28887,
+      "top_files": [
+        {
+          "path": "test",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "train",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "val",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.0
+        }
+      ]
+    },
+    {
+      "name": "MAVOS-DD",
+      "repo_id": "unibuc-cs/MAVOS-DD",
+      "status": 200,
+      "gated": "auto",
+      "private": false,
+      "license": null,
+      "num_siblings": 87046,
+      "top_files": [
+        {
+          "path": "arabic",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "english",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "german",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "hindi",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "mandarin",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "romanian",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "russian",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "spanish",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "cache-136179a9b1a03d30.arrow",
+          "type": "file",
+          "size_mb": 0.02
+        },
+        {
+          "path": "data-00000-of-00001.arrow",
+          "type": "file",
+          "size_mb": 8.06
+        },
+        {
+          "path": "dataset.py",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "dataset_info.json",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "metadata_generation.py",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "state.json",
+          "type": "file",
+          "size_mb": 0.0
+        }
+      ]
+    },
+    {
+      "name": "DeepSpeak-v2",
+      "repo_id": "faridlab/deepspeak_v2",
+      "status": 200,
+      "gated": "manual",
+      "private": false,
+      "license": "other",
+      "num_siblings": 59,
+      "top_files": [
+        {
+          "path": "examples",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.01
+        },
+        {
+          "path": "annotations-fake.csv",
+          "type": "file",
+          "size_mb": 0.72
+        },
+        {
+          "path": "annotations-real.csv",
+          "type": "file",
+          "size_mb": 1.48
+        },
+        {
+          "path": "annotations-split-def.csv",
+          "type": "file",
+          "size_mb": 0.0
+        },
+        {
+          "path": "deepspeak-v2-0.zip",
+          "type": "file",
+          "size_mb": 4278.14
+        },
+        {
+          "path": "deepspeak-v2-1.zip",
+          "type": "file",
+          "size_mb": 5404.9
+        },
+        {
+          "path": "deepspeak-v2-10.zip",
+          "type": "file",
+          "size_mb": 5904.1
+        },
+        {
+          "path": "deepspeak-v2-11.zip",
+          "type": "file",
+          "size_mb": 5540.06
+        },
+        {
+          "path": "deepspeak-v2-12.zip",
+          "type": "file",
+          "size_mb": 4484.93
+        },
+        {
+          "path": "deepspeak-v2-13.zip",
+          "type": "file",
+          "size_mb": 5707.76
+        },
+        {
+          "path": "deepspeak-v2-14.zip",
+          "type": "file",
+          "size_mb": 4902.66
+        },
+        {
+          "path": "deepspeak-v2-15.zip",
+          "type": "file",
+          "size_mb": 5034.59
+        },
+        {
+          "path": "deepspeak-v2-16.zip",
+          "type": "file",
+          "size_mb": 4587.53
+        },
+        {
+          "path": "deepspeak-v2-17.zip",
+          "type": "file",
+          "size_mb": 5127.84
+        },
+        {
+          "path": "deepspeak-v2-18.zip",
+          "type": "file",
+          "size_mb": 5174.9
+        },
+        {
+          "path": "deepspeak-v2-19.zip",
+          "type": "file",
+          "size_mb": 5003.14
+        },
+        {
+          "path": "deepspeak-v2-2.zip",
+          "type": "file",
+          "size_mb": 5048.5
+        },
+        {
+          "path": "deepspeak-v2-20.zip",
+          "type": "file",
+          "size_mb": 5413.83
+        }
+      ]
+    },
+    {
+      "name": "ArEnAV-Full",
+      "repo_id": "kartik060702/ArEnAV-Full",
+      "status": 200,
+      "gated": "manual",
+      "private": false,
+      "license": "cc",
+      "num_siblings": 157,
+      "top_files": [
+        {
+          "path": "test",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "train",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": "val",
+          "type": "directory",
+          "size_mb": 0.0
+        },
+        {
+          "path": ".gitattributes",
+          "type": "file",
+          "size_mb": 0.01
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "size_mb": 0.01
+        },
+        {
+          "path": "test_metadata.csv",
+          "type": "file",
+          "size_mb": 49.22
+        },
+        {
+          "path": "train_metadata.csv",
+          "type": "file",
+          "size_mb": 169.71
+        },
+        {
+          "path": "val_metadata.csv",
+          "type": "file",
+          "size_mb": 23.98
+        }
+      ]
+    }
+  ],
+  "github_releases": [
+    {
+      "name": "AVLips (LipFD)",
+      "repo": "AaronComo/LipFD",
+      "status": 200,
+      "releases": [
+        {
+          "tag": "dataset",
+          "title": "AVLips dataset v1.0",
+          "body_excerpt": "Download Link: [AVLips v1.0](https://drive.google.com/file/d/1fEiUo22GBSnWD7nfEwDW86Eiza-pOEJm/view?usp=share_link)\r\n- compressed file: 9 GB\r\n- uncompressed: 16 GB\r\n- fully processed: 60 GB",
+          "assets": []
+        }
+      ]
+    },
+    {
+      "name": "PolyGlotFake",
+      "repo": "tobuta/PolyGlotFake",
+      "status": 200,
+      "releases": []
+    },
+    {
+      "name": "LAV-DF GitHub",
+      "repo": "ControlNet/LAV-DF",
+      "status": 200,
+      "releases": [
+        {
+          "tag": "pretrained_model_v2",
+          "title": "[Model] Pretrained BA-TFD+",
+          "body_excerpt": "pretrained_model_v2",
+          "assets": [
+            {
+              "name": "batfd_plus_default.ckpt",
+              "size_mb": 1636.78,
+              "download_url": "https://github.com/ControlNet/LAV-DF/releases/download/pretrained_model_v2/batfd_plus_default.ckpt"
+            }
+          ]
+        },
+        {
+          "tag": "pretrained_model",
+          "title": "[Model] Pretrained BA-TFD",
+          "body_excerpt": "",
+          "assets": [
+            {
+              "name": "batfd_default.ckpt",
+              "size_mb": 63.03,
+              "download_url": "https://github.com/ControlNet/LAV-DF/releases/download/pretrained_model/batfd_default.ckpt"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "zenodo": [
+    {
+      "name": "SWAN-DF",
+      "record_id": "8367980",
+      "status": 404,
+      "error": "{\"status\": 404, \"message\": \"The persistent identifier is not registered.\"}"
+    }
+  ]
+}

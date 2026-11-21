@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+datasets/raw/
+datasets/extracted/
+datasets/processed/
+*.tmp
+.DS_Store
