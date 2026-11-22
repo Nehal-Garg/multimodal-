@@ -1,0 +1,44 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Start FastAPI Backend (Port 8000)",
+      "type": "shell",
+      "command": "C:\\Users\\LENOVO\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+      "args": ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload"],
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "2. Start React Frontend (Port 5173)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["--prefix", "frontend", "run", "dev"],
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "Run Full App (Backend + Frontend)",
+      "dependsOn": [
+        "1. Start FastAPI Backend (Port 8000)",
+        "2. Start React Frontend (Port 5173)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Automated Tests (pytest)",
+      "type": "shell",
+      "command": "C:\\Users\\LENOVO\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+      "args": ["-m", "pytest", "-v", "tests/"],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Run v2 Robustness & ONNX Benchmarks",
+      "type": "shell",
+      "command": "C:\\Users\\LENOVO\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+      "args": ["scripts/run_v2_eval_and_bench.py"],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    }
+  ]
+}

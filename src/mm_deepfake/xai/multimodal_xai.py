@@ -40,13 +40,15 @@ def _render_cross_attention_b64(attn_a2v: np.ndarray, attn_v2a: np.ndarray) -> s
 
 
 def explain_multimodal_prediction(
-    model: MultimodalCrossAttentionNet,
+    model: torch.nn.Module,
     audio_tensor: Optional[torch.Tensor] = None,
     video_tensor: Optional[torch.Tensor] = None,
     mel_db: Optional[np.ndarray] = None,
     mfcc: Optional[np.ndarray] = None,
     frames_rgb: Optional[np.ndarray] = None,
     temperature: float = 1.0,
+    temperature_audio: Optional[float] = None,
+    temperature_video: Optional[float] = None,
     abstention_threshold: float = 0.65,
     run_mc_dropout: bool = True,
 ) -> Dict[str, Any]:
@@ -57,10 +59,16 @@ def explain_multimodal_prediction(
     if not has_audio and not has_video:
         raise ValueError("Cannot explain prediction when both audio and video are missing.")
 
+    t_audio = float(temperature_audio) if temperature_audio is not None else float(temperature)
+    t_video = float(temperature_video) if temperature_video is not None else float(temperature)
+
     with torch.no_grad():
         out = model(audio=audio_tensor, video=video_tensor)
 
     fused_logit = float(out["logit"].squeeze().item())
+    # When single-modality fallback occurs, calibrate with that modality's own temperature
+    active_temp = temperature if (has_audio and has_video) else (t_audio if has_audio else t_video)
+
     mc_std = 0.0
     if run_mc_dropout:
         _, mc_std = mc_dropout_predict(
@@ -68,12 +76,12 @@ def explain_multimodal_prediction(
             audio=audio_tensor,
             video=video_tensor,
             n_passes=5,
-            temperature=temperature,
+            temperature=active_temp,
         )
 
     fused_decision = calibrate_and_decide(
         logit=fused_logit,
-        temperature=temperature,
+        temperature=active_temp,
         abstention_threshold=abstention_threshold,
         mc_std=mc_std,
     )
@@ -82,7 +90,7 @@ def explain_multimodal_prediction(
     if has_audio and "audio_logit" in out and not torch.isnan(out["audio_logit"]).any():
         audio_decision = calibrate_and_decide(
             logit=float(out["audio_logit"].squeeze().item()),
-            temperature=temperature,
+            temperature=t_audio,
             abstention_threshold=abstention_threshold,
         )
 
@@ -90,12 +98,12 @@ def explain_multimodal_prediction(
     if has_video and "video_logit" in out and not torch.isnan(out["video_logit"]).any():
         video_decision = calibrate_and_decide(
             logit=float(out["video_logit"].squeeze().item()),
-            temperature=temperature,
+            temperature=t_video,
             abstention_threshold=abstention_threshold,
         )
 
     mw = out["modality_weights"].squeeze(0).cpu().numpy().tolist()
-    modality_contribution = {
+    modality_contribution: Dict[str, Any] = {
         "audio_weight": round(float(mw[0]), 4),
         "video_weight": round(float(mw[1]), 4),
         "mode": (
@@ -104,6 +112,9 @@ def explain_multimodal_prediction(
             else ("audio_only_fallback" if has_audio else "video_only_fallback")
         ),
     }
+    if "audio_reliability" in out and "video_reliability" in out:
+        modality_contribution["audio_reliability"] = round(float(out["audio_reliability"].squeeze().item()), 4)
+        modality_contribution["video_reliability"] = round(float(out["video_reliability"].squeeze().item()), 4)
 
     # Check inter-modality agreement when both are present
     agreement_note = "Single-modality inference; cross-modal verification unavailable."

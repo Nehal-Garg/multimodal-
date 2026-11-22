@@ -131,14 +131,17 @@ def _latency_stats(times_ms: list[float]) -> Dict[str, float]:
     arr = np.asarray(times_ms, dtype=np.float64)
     return {
         "mean_ms": round(float(np.mean(arr)), 2),
+        "median_ms": round(float(np.percentile(arr, 50)), 2),
+        "std_ms": round(float(np.std(arr)), 2),
         "p50_ms": round(float(np.percentile(arr, 50)), 2),
         "p95_ms": round(float(np.percentile(arr, 95)), 2),
         "throughput_clips_per_sec": round(float(1000.0 / max(np.mean(arr), 1e-3)), 2),
+        "num_runs": int(arr.size),
     }
 
 
 def benchmark_all_runtimes(
-    model: MultimodalCrossAttentionNet,
+    model: nn.Module,
     pt_checkpoint_path: Path,
     onnx_fp32_path: Path,
     onnx_int8_path: Optional[Path],
@@ -146,16 +149,60 @@ def benchmark_all_runtimes(
     audio_cfg: AudioConfig = AudioConfig(),
     video_cfg: VideoConfig = VideoConfig(),
     temperature: float = 1.0,
-    num_latency_runs: int = 12,
-    warmup_runs: int = 3,
+    num_latency_runs: int = 30,
+    warmup_runs: int = 5,
+    sample_media_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Benchmark PyTorch FP32, ONNX Runtime FP32, and INT8 Dynamic Quantization on CPU."""
+    """Benchmark PyTorch FP32, ONNX Runtime FP32, and INT8 on CPU, separating preprocessing, model-only, end-to-end, and full XAI latencies."""
+    from mm_deepfake.data.audio_preprocess import preprocess_audio_file
+    from mm_deepfake.data.video_preprocess import extract_video_frames
+    from mm_deepfake.xai.multimodal_xai import explain_multimodal_prediction
+
     model = model.eval().cpu()
 
-    sample_audio = torch.randn(1, 2, audio_cfg.n_mels, audio_cfg.target_frames, dtype=torch.float32)
-    sample_video = torch.randn(
-        1, video_cfg.num_frames, 3, video_cfg.image_size, video_cfg.image_size, dtype=torch.float32
-    )
+    # Use an actual real test clip when provided (identical inputs for all runtimes)
+    prep_breakdown = None
+    xai_latency_ms = None
+    if sample_media_path is not None and sample_media_path.exists():
+        prep_audio_times, prep_video_times, prep_total_times = [], [], []
+        last_a, last_v = None, None
+        for _ in range(5):
+            t0 = time.perf_counter()
+            last_a = preprocess_audio_file(sample_media_path, config=audio_cfg)
+            t1 = time.perf_counter()
+            last_v = extract_video_frames(sample_media_path, config=video_cfg, detect_faces=True)
+            t2 = time.perf_counter()
+            prep_audio_times.append((t1 - t0) * 1000.0)
+            prep_video_times.append((t2 - t1) * 1000.0)
+            prep_total_times.append((t2 - t0) * 1000.0)
+        assert last_a is not None and last_v is not None
+        sample_audio = torch.from_numpy(last_a["combined"]).unsqueeze(0).float()
+        sample_video = torch.from_numpy(last_v["frames_tensor"]).unsqueeze(0).float()
+        prep_breakdown = {
+            "sample_file": sample_media_path.name,
+            "audio_preprocess": _latency_stats(prep_audio_times),
+            "video_preprocess_yunet": _latency_stats(prep_video_times),
+            "total_preprocess": _latency_stats(prep_total_times),
+        }
+        # Measure complete interactive XAI pipeline latency (Grad-CAM + 5x MC-Dropout + 12x Occlusion + PNGs)
+        tx0 = time.perf_counter()
+        _ = explain_multimodal_prediction(
+            model=model,
+            audio_tensor=sample_audio,
+            video_tensor=sample_video,
+            mel_db=last_a["mel_spec"],
+            mfcc=last_a["mfcc"],
+            frames_rgb=last_v["frames_rgb"],
+            temperature=temperature,
+            run_mc_dropout=True,
+        )
+        xai_latency_ms = round((time.perf_counter() - tx0) * 1000.0, 2)
+    else:
+        sample_audio = torch.randn(1, 2, audio_cfg.n_mels, audio_cfg.target_frames, dtype=torch.float32)
+        sample_video = torch.randn(
+            1, video_cfg.num_frames, 3, video_cfg.image_size, video_cfg.image_size, dtype=torch.float32
+        )
+
     a_np = sample_audio.numpy()
     v_np = sample_video.numpy()
 
@@ -282,18 +329,42 @@ def benchmark_all_runtimes(
         else None
     )
 
+    prep_mean = prep_breakdown["total_preprocess"]["mean_ms"] if prep_breakdown else None
+    pt_stats = _latency_stats(pt_times)
+    ort_fp32_stats = _latency_stats(ort_fp32_times)
+    int8_stats = _latency_stats(int8_times) if int8_times else None
+
     return {
         "device": "CPU (Intel Core Ultra)",
+        "batch_size": 1,
+        "warmup_runs": warmup_runs,
+        "timed_runs": num_latency_runs,
         "clip_duration_sec": audio_cfg.duration_sec,
         "video_frames_per_clip": video_cfg.num_frames,
+        "methodology_note": (
+            "Model-only latency benchmarks run 30 timed repetitions after 5 warmups on identical "
+            "preprocessed tensors (batch_size=1). End-to-end latency adds raw audio/video decoding "
+            "and YuNet face cropping; full XAI latency additionally includes 5-pass MC-Dropout, "
+            "Grad-CAM backpropagation, 12-pass audio occlusion, and PNG chart rendering."
+        ),
+        "preprocessing_latency": prep_breakdown,
+        "end_to_end_latency": (
+            {
+                "pytorch_fp32_no_xai_ms": round(prep_mean + pt_stats["mean_ms"], 2),
+                "onnx_fp32_no_xai_ms": round(prep_mean + ort_fp32_stats["mean_ms"], 2),
+                "pytorch_fp32_full_xai_ms": round(prep_mean + xai_latency_ms, 2) if xai_latency_ms else None,
+            }
+            if prep_mean is not None
+            else None
+        ),
         "pytorch_fp32": {
             "model_size_mb": pt_size,
-            "latency": _latency_stats(pt_times),
+            "latency": pt_stats,
             "test_metrics": acc_pt,
         },
         "onnx_fp32": {
             "model_size_mb": fp32_size,
-            "latency": _latency_stats(ort_fp32_times),
+            "latency": ort_fp32_stats,
             "consistency_vs_pytorch": fp32_consistency,
             "test_metrics": acc_fp32,
         },
@@ -301,7 +372,7 @@ def benchmark_all_runtimes(
             "supported": int8_backend is not None,
             "backend": int8_backend,
             "model_size_mb": int8_size,
-            "latency": _latency_stats(int8_times) if int8_times else None,
+            "latency": int8_stats,
             "consistency_vs_pytorch": int8_consistency,
             "test_metrics": acc_int8,
         },

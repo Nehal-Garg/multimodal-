@@ -7,6 +7,7 @@ export interface DecisionSummary {
   abstained: boolean;
   verdict: string;
   temperature: number;
+  decision_threshold?: number;
   abstention_threshold: number;
 }
 
@@ -57,6 +58,8 @@ export interface PredictionResponse {
   modality_contribution: {
     audio_weight: number;
     video_weight: number;
+    audio_reliability?: number;
+    video_reliability?: number;
     mode: string;
   };
   reliability_summary: {
@@ -93,6 +96,43 @@ export interface HealthResponse {
   available_checkpoints: string[];
 }
 
+export interface MetricBlock {
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  roc_auc: number | null;
+  ece: number;
+  brier_score?: number;
+}
+
+export interface RobustnessCondition {
+  description: string;
+  num_samples?: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  roc_auc: number | null;
+  ece: number;
+  brier_score?: number;
+  auc_drop_vs_clean: number | null;
+  selective_coverage: number;
+  selective_accuracy: number | null;
+  mean_audio_weight?: number | null;
+  mean_video_weight?: number | null;
+}
+
+export interface LatencyStats {
+  mean_ms: number;
+  median_ms?: number;
+  std_ms?: number;
+  p50_ms: number;
+  p95_ms: number;
+  throughput_clips_per_sec: number;
+  num_runs?: number;
+}
+
 export interface ExperimentArtifacts {
   ablation: {
     seed: number;
@@ -103,55 +143,73 @@ export interface ExperimentArtifacts {
         num_parameters: number;
         checkpoint_size_mb: number;
         training_time_sec: number;
-        epochs_completed: number;
+        best_epoch?: number;
         temperature: number;
-        test_metrics?: {
-          accuracy: number;
-          precision: number;
-          recall: number;
-          f1: number;
-          roc_auc: number | null;
-          ece: number;
+        val_metrics?: MetricBlock;
+        test_metrics?: MetricBlock;
+        calibration_test?: {
+          test_ece_before: number;
+          test_ece_after: number;
+          test_brier_before: number;
+          test_brier_after: number;
         };
+        test_modality_weights?: {
+          audio_mean: number;
+          audio_std: number;
+          video_mean: number;
+          video_std: number;
+        } | null;
+        missing_modality_test_metrics?: {
+          audio_only_missing_video: MetricBlock;
+          video_only_missing_audio: MetricBlock;
+        } | null;
       }
     >;
   } | null;
-  robustness: Record<
-    string,
-    {
-      description: string;
-      accuracy: number;
-      precision: number;
-      recall: number;
-      f1: number;
-      roc_auc: number | null;
-      ece: number;
-      auc_drop_vs_clean: number | null;
-      selective_coverage: number;
-      selective_accuracy: number | null;
-    }
-  > | null;
+  robustness: {
+    methodology?: string;
+    primary_model?: string;
+    conditions?: Record<string, RobustnessCondition>;
+    comparison?: Record<string, Record<string, RobustnessCondition>>;
+  } | Record<string, RobustnessCondition> | null;
   optimization: {
     device: string;
+    batch_size?: number;
+    warmup_runs?: number;
+    timed_runs?: number;
     clip_duration_sec: number;
     video_frames_per_clip: number;
+    benchmarked_model?: string;
+    methodology_note?: string;
+    preprocessing_latency?: {
+      sample_file: string;
+      audio_preprocess: LatencyStats;
+      video_preprocess_yunet: LatencyStats;
+      total_preprocess: LatencyStats;
+    } | null;
+    end_to_end_latency?: {
+      pytorch_fp32_no_xai_ms: number;
+      onnx_fp32_no_xai_ms: number;
+      pytorch_fp32_full_xai_ms: number | null;
+    } | null;
     pytorch_fp32: {
       model_size_mb: number | null;
-      latency: { mean_ms: number; p50_ms: number; p95_ms: number; throughput_clips_per_sec: number };
-      test_metrics?: { accuracy: number; f1: number; roc_auc: number | null } | null;
+      latency: LatencyStats;
+      test_metrics?: MetricBlock | null;
     };
     onnx_fp32: {
       model_size_mb: number | null;
-      latency: { mean_ms: number; p50_ms: number; p95_ms: number; throughput_clips_per_sec: number };
+      latency: LatencyStats;
       consistency_vs_pytorch?: Record<string, number> | null;
-      test_metrics?: { accuracy: number; f1: number; roc_auc: number | null } | null;
+      test_metrics?: MetricBlock | null;
     };
     onnx_int8: {
       supported: boolean;
+      backend?: string | null;
       model_size_mb: number | null;
-      latency?: { mean_ms: number; p50_ms: number; p95_ms: number; throughput_clips_per_sec: number } | null;
+      latency?: LatencyStats | null;
       consistency_vs_pytorch?: Record<string, number> | null;
-      test_metrics?: { accuracy: number; f1: number; roc_auc: number | null } | null;
+      test_metrics?: MetricBlock | null;
     };
   } | null;
   dataset_report: Record<string, unknown> | null;

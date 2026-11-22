@@ -18,6 +18,7 @@ import {
   HealthResponse,
   ModelInfoResponse,
   PredictionResponse,
+  RobustnessCondition,
 } from "./types";
 
 type TabId = "inference" | "ablation" | "robustness" | "architecture";
@@ -78,7 +79,7 @@ export default function App() {
         if (mRes.ok) setModelInfo(await mRes.json());
         if (eRes.ok) setExperiments(await eRes.json());
       } catch {
-        setErrorMsg("Backend API unreachable at /api. Start FastAPI with uvicorn backend.main:app --port 8000.");
+        setErrorMsg("Backend API unreachable at /api. Start FastAPI with python -m uvicorn backend.main:app --port 8000.");
       }
     };
     loadSystem();
@@ -129,7 +130,13 @@ export default function App() {
         throw new Error(data.detail || `HTTP ${resp.status}`);
       }
       setResult(data as PredictionResponse);
-      setStatusMsg(`Completed in ${data.processing_time_ms} ms`);
+      const prepMs = data.media_metadata?.preprocess_ms;
+      const infMs = data.media_metadata?.model_and_xai_ms;
+      setStatusMsg(
+        prepMs !== undefined && infMs !== undefined
+          ? `Completed in ${data.processing_time_ms} ms (Preprocess: ${prepMs} ms · Model+XAI: ${infMs} ms)`
+          : `Completed in ${data.processing_time_ms} ms`
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Inference request failed.");
       setStatusMsg("");
@@ -155,19 +162,19 @@ export default function App() {
         "",
         `- **Mode:** ${result.request_mode}`,
         `- **Runtime:** ${result.runtime_used}`,
-        `- **Processing Time:** ${result.processing_time_ms} ms`,
+        `- **Total Latency:** ${result.processing_time_ms} ms (Preprocess: ${result.media_metadata?.preprocess_ms ?? "N/A"} ms, Model+XAI: ${result.media_metadata?.model_and_xai_ms ?? "N/A"} ms)`,
         `- **Trained Checkpoint Loaded:** ${result.trained_checkpoint_loaded}`,
         "",
-        "## Verdict",
+        "## Verdict (Validation-Calibrated Temperature Scaling)",
         `- **Final Verdict:** ${fp.verdict}`,
-        `- **Calibrated P(Fake):** ${fmtPct(fp.prob_fake)}`,
+        `- **Calibrated P(Fake):** ${fmtPct(fp.prob_fake)} (T=${fp.temperature.toFixed(3)})`,
         `- **Confidence:** ${fmtPct(fp.confidence)}`,
         `- **Predictive Entropy:** ${fmtNum(fp.uncertainty_entropy)} bits`,
         `- **MC-Dropout Epistemic Std:** ${fmtNum(fp.mc_std)}`,
         "",
         "## Modality Breakdown",
-        `- **Audio Prediction:** ${result.audio_prediction ? `${result.audio_prediction.verdict} (P(fake)=${fmtPct(result.audio_prediction.prob_fake)})` : "Unavailable / Not provided"}`,
-        `- **Video Prediction:** ${result.video_prediction ? `${result.video_prediction.verdict} (P(fake)=${fmtPct(result.video_prediction.prob_fake)})` : "Unavailable / Not provided"}`,
+        `- **Audio Branch:** ${result.audio_prediction ? `${result.audio_prediction.verdict} (P(fake)=${fmtPct(result.audio_prediction.prob_fake)}, T=${result.audio_prediction.temperature.toFixed(3)})` : "Unavailable / Not provided"}`,
+        `- **Video Branch:** ${result.video_prediction ? `${result.video_prediction.verdict} (P(fake)=${fmtPct(result.video_prediction.prob_fake)}, T=${result.video_prediction.temperature.toFixed(3)})` : "Unavailable / Not provided"}`,
         `- **Fusion Weights:** Audio=${fmtPct(result.modality_contribution.audio_weight)}, Video=${fmtPct(result.modality_contribution.video_weight)}`,
         `- **Reliability Note:** ${result.reliability_summary.agreement_note}`,
         result.warning ? `\n> **Warning:** ${result.warning}` : "",
@@ -193,13 +200,35 @@ export default function App() {
       : "REAL"
     : "";
 
+  // Support both v1 flat robustness JSON and v2 structured robustness JSON
+  const robConditions: Record<string, RobustnessCondition> | null = useMemo(() => {
+    if (!experiments?.robustness) return null;
+    const r = experiments.robustness as Record<string, unknown>;
+    if (r.conditions && typeof r.conditions === "object") {
+      return r.conditions as Record<string, RobustnessCondition>;
+    }
+    return experiments.robustness as Record<string, RobustnessCondition>;
+  }, [experiments]);
+
+  const robMethodology: string | null = useMemo(() => {
+    const r = experiments?.robustness as Record<string, unknown> | null;
+    return r && typeof r.methodology === "string" ? r.methodology : null;
+  }, [experiments]);
+
+  const robComparison: Record<string, Record<string, RobustnessCondition>> | null = useMemo(() => {
+    const r = experiments?.robustness as Record<string, unknown> | null;
+    return r && r.comparison && typeof r.comparison === "object"
+      ? (r.comparison as Record<string, Record<string, RobustnessCondition>>)
+      : null;
+  }, [experiments]);
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
           <h1>Multi-Modal Deepfake Detection</h1>
           <p>
-            Audio (ResNet18) + Video (Spatial CNN + Bi-GRU) + Bidirectional Cross-Attention &amp; XAI Research Dashboard
+            Audio (ResNet18) + Video (YuNet + MobileNetV3 + Bi-GRU) + Reliability-Aware Bidirectional Cross-Attention &amp; XAI
           </p>
         </div>
         <div className="status-pills">
@@ -209,7 +238,7 @@ export default function App() {
           </span>
           <span className={`pill ${health?.trained_checkpoint_loaded ? "ok" : "warn"}`}>
             <Cpu size={14} />
-            Checkpoint: {health?.trained_checkpoint_loaded ? "Trained" : "Untrained"}
+            Model: {health?.trained_checkpoint_loaded ? (modelInfo?.architecture?.active_model ?? "Trained") : "Untrained"}
           </span>
           <span className={`pill ${health?.onnx_runtime_available ? "ok" : ""}`}>
             ONNX Runtime: {health?.onnx_runtime_available ? "Ready" : "Not Exported"}
@@ -228,26 +257,25 @@ export default function App() {
           className={`tab-btn ${activeTab === "ablation" ? "active" : ""}`}
           onClick={() => setActiveTab("ablation")}
         >
-          <BarChart3 size={16} /> Model Comparison &amp; Ablation
+          <BarChart3 size={16} /> Model Comparison &amp; Calibration
         </button>
         <button
           className={`tab-btn ${activeTab === "robustness" ? "active" : ""}`}
           onClick={() => setActiveTab("robustness")}
         >
-          <ShieldAlert size={16} /> Robustness &amp; Optimization
+          <ShieldAlert size={16} /> Robustness &amp; Benchmarks
         </button>
         <button
           className={`tab-btn ${activeTab === "architecture" ? "active" : ""}`}
           onClick={() => setActiveTab("architecture")}
         >
-          <Layers size={16} /> Architecture &amp; System Info
+          <Layers size={16} /> Architecture &amp; Dataset Audit
         </button>
       </nav>
 
       {activeTab === "inference" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
           <div className="grid-2">
-            {/* Upload Panel */}
             <section className="card">
               <h2>
                 <Upload size={18} /> Media Input &amp; Mode
@@ -286,9 +314,7 @@ export default function App() {
                     accept="video/*,.mp4,.avi,.mov,.mkv,.webm"
                     onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
                   />
-                  {videoPreviewUrl && (
-                    <video className="preview-media" src={videoPreviewUrl} controls />
-                  )}
+                  {videoPreviewUrl && <video className="preview-media" src={videoPreviewUrl} controls />}
                 </div>
               )}
 
@@ -352,11 +378,10 @@ export default function App() {
               {errorMsg && <div className="error-box">{errorMsg}</div>}
             </section>
 
-            {/* Prediction Summary Panel */}
             <section className="card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                 <h2 style={{ margin: 0 }}>
-                  <ShieldCheck size={18} /> Prediction &amp; Reliability
+                  <ShieldCheck size={18} /> Prediction &amp; Calibration
                 </h2>
                 {result && (
                   <div style={{ display: "flex", gap: 8 }}>
@@ -372,8 +397,8 @@ export default function App() {
 
               {!result ? (
                 <p className="muted">
-                  Upload an audio, video, or combined audio-video file to inspect live backend predictions,
-                  modality-wise confidences, uncertainty calibration, and explainable visualizations.
+                  Upload an audio, video, or combined audio-video file to inspect live trained predictions,
+                  per-branch validation-calibrated probabilities, reliability weights, and explainable visualizations.
                 </p>
               ) : (
                 <>
@@ -390,7 +415,7 @@ export default function App() {
                       <div className="verdict-label">{result.fused_prediction.verdict}</div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div className="metric-title">Calibrated P(Fake)</div>
+                      <div className="metric-title">Temp-Scaled P(Fake)</div>
                       <div className="verdict-label">{fmtPct(result.fused_prediction.prob_fake)}</div>
                     </div>
                   </div>
@@ -417,7 +442,12 @@ export default function App() {
                           ? `${result.audio_prediction.verdict} (${fmtPct(result.audio_prediction.prob_fake)})`
                           : "Missing / N/A"}
                       </div>
-                      <div className="muted">Fusion weight: {fmtPct(result.modality_contribution.audio_weight)}</div>
+                      <div className="muted">
+                        Gate weight: {fmtPct(result.modality_contribution.audio_weight)}
+                        {result.modality_contribution.audio_reliability !== undefined
+                          ? ` · Rel: ${fmtPct(result.modality_contribution.audio_reliability)}`
+                          : ""}
+                      </div>
                     </div>
 
                     <div className="metric-box">
@@ -427,20 +457,26 @@ export default function App() {
                           ? `${result.video_prediction.verdict} (${fmtPct(result.video_prediction.prob_fake)})`
                           : "Missing / N/A"}
                       </div>
-                      <div className="muted">Fusion weight: {fmtPct(result.modality_contribution.video_weight)}</div>
+                      <div className="muted">
+                        Gate weight: {fmtPct(result.modality_contribution.video_weight)}
+                        {result.modality_contribution.video_reliability !== undefined
+                          ? ` · Rel: ${fmtPct(result.modality_contribution.video_reliability)}`
+                          : ""}
+                      </div>
                     </div>
                   </div>
 
                   <div className="metric-box" style={{ marginTop: 14 }}>
-                    <div className="metric-title">Calibration &amp; Uncertainty Diagnostics</div>
+                    <div className="metric-title">Calibration, Uncertainty &amp; Separated Timing</div>
                     <p className="muted" style={{ margin: "6px 0 4px" }}>
                       {result.reliability_summary.agreement_note}
                     </p>
                     <p className="muted" style={{ margin: 0 }}>
                       Entropy: <strong>{fmtNum(result.reliability_summary.predictive_entropy_bits, 3)} bits</strong> ·
-                      MC-Dropout Std: <strong>{fmtNum(result.reliability_summary.epistemic_uncertainty_mc_std, 4)}</strong> ·
-                      Temp T: <strong>{result.reliability_summary.calibrated_temperature}</strong> ·
-                      Latency: <strong>{result.processing_time_ms} ms</strong> ({result.runtime_used})
+                      MC-Std: <strong>{fmtNum(result.reliability_summary.epistemic_uncertainty_mc_std, 4)}</strong> ·
+                      Val-Fitted T: <strong>{result.fused_prediction.temperature.toFixed(3)}</strong> ·
+                      Preprocess: <strong>{String(result.media_metadata?.preprocess_ms ?? "N/A")} ms</strong> ·
+                      Model+XAI: <strong>{String(result.media_metadata?.model_and_xai_ms ?? "N/A")} ms</strong> ({result.runtime_used})
                     </p>
                   </div>
                 </>
@@ -448,14 +484,13 @@ export default function App() {
             </section>
           </div>
 
-          {/* Explainable AI Visualizations */}
           {result && (result.audio_xai || result.video_xai || result.cross_attention_b64) && (
             <>
               {result.cross_attention_b64 && (
                 <section className="card">
                   <h2>Bidirectional Audio-Video Cross-Attention Alignment</h2>
                   <p className="muted">
-                    Attention weights learned between temporal audio spectrogram tokens and Bi-GRU video frame tokens.
+                    Attention weights computed directly from the active trained model between temporal audio tokens and Bi-GRU video frame tokens.
                   </p>
                   <img className="xai-img" src={result.cross_attention_b64} alt="Cross-attention alignment heatmap" />
                 </section>
@@ -551,76 +586,146 @@ export default function App() {
       {activeTab === "ablation" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <section className="card">
-            <h2>Ablation Study — Held-Out Test Performance</h2>
+            <h2>Ablation Study — Validation vs. Held-Out Test Performance</h2>
             {!experiments?.ablation ? (
               <p className="muted">
-                No experimental ablation results found yet. Run <code>python scripts/train_experiments.py</code> after dataset preprocessing completes.
+                No experimental ablation results found yet. Run <code>python scripts/run_v2_research_suite.py</code>.
               </p>
             ) : (
               <>
                 <p className="muted">
-                  Seed: {experiments.ablation.seed} · Splits:{" "}
-                  {JSON.stringify(experiments.ablation.dataset_splits)}
+                  Seed: <strong>{experiments.ablation.seed}</strong> ·{" "}
+                  {String(experiments.ablation.dataset_splits?.dataset ?? "AVLips v1.0 (600-clip subset)")} · Split:{" "}
+                  <strong>{String(experiments.ablation.dataset_splits?.split_type ?? "clip-disjoint (420 / 90 / 90)")}</strong>
                 </p>
+                <div style={{ overflowX: "auto" }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Model</th>
+                        <th>Params</th>
+                        <th>Val AUC</th>
+                        <th>Test Acc</th>
+                        <th>Test Prec</th>
+                        <th>Test Rec</th>
+                        <th>Test F1</th>
+                        <th>Test ROC-AUC</th>
+                        <th>Test ECE</th>
+                        <th>Test Brier</th>
+                        <th>Audio / Video Gate</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(experiments.ablation.models).map(([name, m]) => (
+                        <tr key={name}>
+                          <td><strong>{name}</strong></td>
+                          <td>{m.num_parameters.toLocaleString()}</td>
+                          <td>{fmtNum(m.val_metrics?.roc_auc, 4)}</td>
+                          <td>{fmtPct(m.test_metrics?.accuracy)}</td>
+                          <td>{fmtPct(m.test_metrics?.precision)}</td>
+                          <td>{fmtPct(m.test_metrics?.recall)}</td>
+                          <td>{fmtPct(m.test_metrics?.f1)}</td>
+                          <td><strong>{fmtNum(m.test_metrics?.roc_auc, 4)}</strong></td>
+                          <td>{fmtNum(m.test_metrics?.ece, 4)}</td>
+                          <td>{fmtNum(m.test_metrics?.brier_score, 4)}</td>
+                          <td>
+                            {m.test_modality_weights
+                              ? `${fmtPct(m.test_modality_weights.audio_mean)} / ${fmtPct(m.test_modality_weights.video_mean)}`
+                              : "N/A"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Calibration Before vs After Table */}
+                <h3 style={{ marginTop: 22 }}>Temperature Scaling Calibration Audit (Fitted on Validation, Evaluated on Test)</h3>
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Model</th>
-                      <th>Params</th>
-                      <th>Size (MB)</th>
-                      <th>Train Time (s)</th>
-                      <th>Accuracy</th>
-                      <th>Precision</th>
-                      <th>Recall</th>
-                      <th>F1-Score</th>
-                      <th>ROC-AUC</th>
-                      <th>ECE</th>
+                      <th>Val-Fitted Temp (T)</th>
+                      <th>Test ECE (Raw)</th>
+                      <th>Test ECE (Calibrated)</th>
+                      <th>Test Brier (Raw)</th>
+                      <th>Test Brier (Calibrated)</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {Object.entries(experiments.ablation.models).map(([name, m]) => (
-                      <tr key={name}>
-                        <td><strong>{name}</strong></td>
-                        <td>{m.num_parameters.toLocaleString()}</td>
-                        <td>{m.checkpoint_size_mb}</td>
-                        <td>{m.training_time_sec}</td>
-                        <td>{fmtPct(m.test_metrics?.accuracy)}</td>
-                        <td>{fmtPct(m.test_metrics?.precision)}</td>
-                        <td>{fmtPct(m.test_metrics?.recall)}</td>
-                        <td>{fmtPct(m.test_metrics?.f1)}</td>
-                        <td>{fmtNum(m.test_metrics?.roc_auc, 4)}</td>
-                        <td>{fmtNum(m.test_metrics?.ece, 4)}</td>
-                      </tr>
-                    ))}
+                    {Object.entries(experiments.ablation.models)
+                      .filter(([, m]) => m.calibration_test)
+                      .map(([name, m]) => (
+                        <tr key={name}>
+                          <td><strong>{name}</strong></td>
+                          <td>{fmtNum(m.temperature, 4)}</td>
+                          <td>{fmtNum(m.calibration_test?.test_ece_before, 4)}</td>
+                          <td><strong>{fmtNum(m.calibration_test?.test_ece_after, 4)}</strong></td>
+                          <td>{fmtNum(m.calibration_test?.test_brier_before, 4)}</td>
+                          <td><strong>{fmtNum(m.calibration_test?.test_brier_after, 4)}</strong></td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+
+                {/* Missing Modality Evaluation */}
+                <h3 style={{ marginTop: 22 }}>Missing-Modality Held-Out Test Evaluation (Zero Fabricated Predictions)</h3>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Multimodal Model</th>
+                      <th>Audio-Only Fallback (Missing Video) Acc / AUC</th>
+                      <th>Video-Only Fallback (Missing Audio) Acc / AUC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(experiments.ablation.models)
+                      .filter(([, m]) => m.missing_modality_test_metrics)
+                      .map(([name, m]) => {
+                        const mm = m.missing_modality_test_metrics!;
+                        return (
+                          <tr key={name}>
+                            <td><strong>{name}</strong></td>
+                            <td>
+                              {fmtPct(mm.audio_only_missing_video.accuracy)} /{" "}
+                              <strong>{fmtNum(mm.audio_only_missing_video.roc_auc, 4)}</strong>
+                            </td>
+                            <td>
+                              {fmtPct(mm.video_only_missing_audio.accuracy)} /{" "}
+                              <strong>{fmtNum(mm.video_only_missing_audio.roc_auc, 4)}</strong>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
 
                 <div className="grid-2" style={{ marginTop: 18 }}>
                   <div>
-                    <h3>ROC Curve Comparison</h3>
+                    <h3>ROC Curve Comparison (Held-Out Test Set)</h3>
                     <img className="xai-img" src="/api/static/experiments/roc_comparison.png" alt="ROC Curve Comparison" />
                   </div>
                   <div>
-                    <h3>Cross-Attention Confusion Matrix</h3>
+                    <h3>Calibration Reliability Diagram (Before vs. After)</h3>
                     <img
                       className="xai-img"
-                      src="/api/static/experiments/cross_attention_confusion_matrix.png"
-                      alt="Cross-Attention Confusion Matrix"
+                      src="/api/static/experiments/cross_attention_v2_reliability_diagram.png"
+                      alt="Calibration Reliability Diagram"
                     />
                   </div>
                 </div>
 
                 <div className="grid-2" style={{ marginTop: 18 }}>
                   <div>
-                    <h3>Cross-Attention Training Curves</h3>
+                    <h3>Cross-Attention v2 Training Curves</h3>
                     <img
                       className="xai-img"
-                      src="/api/static/experiments/cross_attention_training_curves.png"
-                      alt="Cross-Attention Training Curves"
+                      src="/api/static/experiments/cross_attention_v2_training_curves.png"
+                      alt="Cross-Attention v2 Training Curves"
                     />
                   </div>
                   <div>
-                    <h3>Dataset Sample Visualizations (Face Crop + Mel + MFCC)</h3>
+                    <h3>Dataset Sample Visualizations (YuNet Crop + Mel + MFCC)</h3>
                     <img
                       className="xai-img"
                       src="/api/static/manifests/sample_visualizations.png"
@@ -637,43 +742,79 @@ export default function App() {
       {activeTab === "robustness" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <section className="card">
-            <h2>Robustness &amp; Selective Abstention Evaluation</h2>
-            {!experiments?.robustness ? (
+            <h2>True Signal &amp; Codec Robustness Evaluation (90 Raw Test Clips)</h2>
+            {!robConditions ? (
               <p className="muted">
-                No robustness evaluation results found yet. Run <code>python scripts/evaluate_robustness.py</code> after model training completes.
+                No robustness evaluation results found yet. Run <code>python scripts/run_v2_research_suite.py</code>.
               </p>
             ) : (
               <>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Condition</th>
-                      <th>Description</th>
-                      <th>Accuracy</th>
-                      <th>F1-Score</th>
-                      <th>ROC-AUC</th>
-                      <th>Δ AUC</th>
-                      <th>ECE</th>
-                      <th>Coverage (≥0.65)</th>
-                      <th>Selective Acc</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(experiments.robustness).map(([k, r]) => (
-                      <tr key={k}>
-                        <td><strong>{k}</strong></td>
-                        <td>{r.description}</td>
-                        <td>{fmtPct(r.accuracy)}</td>
-                        <td>{fmtPct(r.f1)}</td>
-                        <td>{fmtNum(r.roc_auc, 4)}</td>
-                        <td>{r.auc_drop_vs_clean !== null ? r.auc_drop_vs_clean.toFixed(4) : "N/A"}</td>
-                        <td>{fmtNum(r.ece, 4)}</td>
-                        <td>{fmtPct(r.selective_coverage)}</td>
-                        <td>{fmtPct(r.selective_accuracy)}</td>
+                {robMethodology && <p className="muted">{robMethodology}</p>}
+                <div style={{ overflowX: "auto" }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Condition</th>
+                        <th>Perturbation Specification</th>
+                        <th>Acc</th>
+                        <th>F1</th>
+                        <th>ROC-AUC</th>
+                        <th>Δ AUC</th>
+                        <th>Brier</th>
+                        <th>Coverage (≥0.65)</th>
+                        <th>Selective Acc</th>
+                        <th>Audio / Video Gate</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {Object.entries(robConditions).map(([k, r]) => (
+                        <tr key={k}>
+                          <td><strong>{k}</strong></td>
+                          <td>{r.description}</td>
+                          <td>{fmtPct(r.accuracy)}</td>
+                          <td>{fmtPct(r.f1)}</td>
+                          <td><strong>{fmtNum(r.roc_auc, 4)}</strong></td>
+                          <td>{r.auc_drop_vs_clean !== null ? r.auc_drop_vs_clean.toFixed(4) : "N/A"}</td>
+                          <td>{fmtNum(r.brier_score, 4)}</td>
+                          <td>{fmtPct(r.selective_coverage)}</td>
+                          <td>{fmtPct(r.selective_accuracy)}</td>
+                          <td>
+                            {r.mean_audio_weight !== null && r.mean_audio_weight !== undefined
+                              ? `${fmtPct(r.mean_audio_weight)} / ${fmtPct(r.mean_video_weight)}`
+                              : "N/A"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {robComparison && (
+                  <>
+                    <h3 style={{ marginTop: 20 }}>Cross-Model Robustness ROC-AUC Comparison</h3>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Condition</th>
+                          <th>Concat Fusion AUC</th>
+                          <th>Cross-Attention v2 AUC</th>
+                          <th>Reliability-Aware Fusion AUC</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.keys(robConditions).map((cond) => (
+                          <tr key={cond}>
+                            <td><strong>{cond}</strong></td>
+                            <td>{fmtNum(robComparison.concat_fusion?.[cond]?.roc_auc, 4)}</td>
+                            <td>{fmtNum(robComparison.cross_attention_v2?.[cond]?.roc_auc, 4)}</td>
+                            <td><strong>{fmtNum(robComparison.reliability_aware?.[cond]?.roc_auc, 4)}</strong></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+
                 <div style={{ marginTop: 16 }}>
                   <img className="xai-img" src="/api/static/experiments/robustness_chart.png" alt="Robustness Chart" />
                 </div>
@@ -682,54 +823,121 @@ export default function App() {
           </section>
 
           <section className="card">
-            <h2>CPU Optimization Benchmark (PyTorch FP32 vs ONNX FP32 vs INT8)</h2>
+            <h2>CPU Inference Optimization &amp; Separated Latency Breakdown</h2>
             {!experiments?.optimization ? (
               <p className="muted">
-                No optimization benchmarks found yet. Run <code>python scripts/optimize_onnx.py</code> after training completes.
+                No optimization benchmarks found yet. Run <code>python scripts/run_v2_research_suite.py</code>.
               </p>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Runtime</th>
-                    <th>Model Size (MB)</th>
-                    <th>Mean Latency (ms)</th>
-                    <th>P95 Latency (ms)</th>
-                    <th>Throughput (clips/s)</th>
-                    <th>Test Accuracy</th>
-                    <th>Test ROC-AUC</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><strong>PyTorch FP32 (CPU)</strong></td>
-                    <td>{experiments.optimization.pytorch_fp32.model_size_mb ?? "N/A"}</td>
-                    <td>{experiments.optimization.pytorch_fp32.latency.mean_ms}</td>
-                    <td>{experiments.optimization.pytorch_fp32.latency.p95_ms}</td>
-                    <td>{experiments.optimization.pytorch_fp32.latency.throughput_clips_per_sec}</td>
-                    <td>{fmtPct(experiments.optimization.pytorch_fp32.test_metrics?.accuracy)}</td>
-                    <td>{fmtNum(experiments.optimization.pytorch_fp32.test_metrics?.roc_auc, 4)}</td>
-                  </tr>
-                  <tr>
-                    <td><strong>ONNX Runtime FP32 (CPU)</strong></td>
-                    <td>{experiments.optimization.onnx_fp32.model_size_mb ?? "N/A"}</td>
-                    <td>{experiments.optimization.onnx_fp32.latency.mean_ms}</td>
-                    <td>{experiments.optimization.onnx_fp32.latency.p95_ms}</td>
-                    <td>{experiments.optimization.onnx_fp32.latency.throughput_clips_per_sec}</td>
-                    <td>{fmtPct(experiments.optimization.onnx_fp32.test_metrics?.accuracy)}</td>
-                    <td>{fmtNum(experiments.optimization.onnx_fp32.test_metrics?.roc_auc, 4)}</td>
-                  </tr>
-                  <tr>
-                    <td><strong>ONNX Runtime INT8 (CPU)</strong></td>
-                    <td>{experiments.optimization.onnx_int8.model_size_mb ?? "N/A"}</td>
-                    <td>{experiments.optimization.onnx_int8.latency?.mean_ms ?? "Unsupported"}</td>
-                    <td>{experiments.optimization.onnx_int8.latency?.p95_ms ?? "N/A"}</td>
-                    <td>{experiments.optimization.onnx_int8.latency?.throughput_clips_per_sec ?? "N/A"}</td>
-                    <td>{fmtPct(experiments.optimization.onnx_int8.test_metrics?.accuracy)}</td>
-                    <td>{fmtNum(experiments.optimization.onnx_int8.test_metrics?.roc_auc, 4)}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <>
+                {experiments.optimization.methodology_note && (
+                  <div className="alert-box" style={{ borderColor: "rgba(56,189,248,0.45)", background: "rgba(56,189,248,0.10)", color: "#bae6fd" }}>
+                    <strong>Benchmark Methodology:</strong> {experiments.optimization.methodology_note}
+                  </div>
+                )}
+
+                <h3>1. Model-Only Forward Pass (Batch=1, {experiments.optimization.timed_runs ?? 12} runs after {experiments.optimization.warmup_runs ?? 3} warmups)</h3>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Runtime ({experiments.optimization.benchmarked_model ?? "multimodal"})</th>
+                      <th>Model Size (MB)</th>
+                      <th>Mean ± Std (ms)</th>
+                      <th>Median (ms)</th>
+                      <th>P95 (ms)</th>
+                      <th>Throughput (clips/s)</th>
+                      <th>Agreement vs PT</th>
+                      <th>Test ROC-AUC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>PyTorch FP32 (CPU)</strong></td>
+                      <td>{experiments.optimization.pytorch_fp32.model_size_mb ?? "N/A"}</td>
+                      <td>
+                        {experiments.optimization.pytorch_fp32.latency.mean_ms} ±{" "}
+                        {experiments.optimization.pytorch_fp32.latency.std_ms ?? 0}
+                      </td>
+                      <td>{experiments.optimization.pytorch_fp32.latency.median_ms ?? experiments.optimization.pytorch_fp32.latency.p50_ms}</td>
+                      <td>{experiments.optimization.pytorch_fp32.latency.p95_ms}</td>
+                      <td>{experiments.optimization.pytorch_fp32.latency.throughput_clips_per_sec}</td>
+                      <td>Reference</td>
+                      <td>{fmtNum(experiments.optimization.pytorch_fp32.test_metrics?.roc_auc, 4)}</td>
+                    </tr>
+                    <tr>
+                      <td><strong>ONNX Runtime FP32 (CPU)</strong></td>
+                      <td>{experiments.optimization.onnx_fp32.model_size_mb ?? "N/A"}</td>
+                      <td>
+                        <strong>{experiments.optimization.onnx_fp32.latency.mean_ms}</strong> ±{" "}
+                        {experiments.optimization.onnx_fp32.latency.std_ms ?? 0}
+                      </td>
+                      <td>{experiments.optimization.onnx_fp32.latency.median_ms ?? experiments.optimization.onnx_fp32.latency.p50_ms}</td>
+                      <td>{experiments.optimization.onnx_fp32.latency.p95_ms}</td>
+                      <td><strong>{experiments.optimization.onnx_fp32.latency.throughput_clips_per_sec}</strong></td>
+                      <td>{fmtPct(experiments.optimization.onnx_fp32.consistency_vs_pytorch?.prediction_agreement)}</td>
+                      <td>{fmtNum(experiments.optimization.onnx_fp32.test_metrics?.roc_auc, 4)}</td>
+                    </tr>
+                    <tr>
+                      <td><strong>INT8 ({experiments.optimization.onnx_int8.backend ?? "ONNX INT8"})</strong></td>
+                      <td>{experiments.optimization.onnx_int8.model_size_mb ?? "N/A"}</td>
+                      <td>
+                        {experiments.optimization.onnx_int8.latency
+                          ? `${experiments.optimization.onnx_int8.latency.mean_ms} ± ${experiments.optimization.onnx_int8.latency.std_ms ?? 0}`
+                          : "Unsupported"}
+                      </td>
+                      <td>{experiments.optimization.onnx_int8.latency?.median_ms ?? experiments.optimization.onnx_int8.latency?.p50_ms ?? "N/A"}</td>
+                      <td>{experiments.optimization.onnx_int8.latency?.p95_ms ?? "N/A"}</td>
+                      <td>{experiments.optimization.onnx_int8.latency?.throughput_clips_per_sec ?? "N/A"}</td>
+                      <td>{fmtPct(experiments.optimization.onnx_int8.consistency_vs_pytorch?.prediction_agreement)}</td>
+                      <td>{fmtNum(experiments.optimization.onnx_int8.test_metrics?.roc_auc, 4)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {experiments.optimization.preprocessing_latency && experiments.optimization.end_to_end_latency && (
+                  <>
+                    <h3 style={{ marginTop: 20 }}>
+                      2. End-to-End Pipeline Breakdown (Real Test Clip: {experiments.optimization.preprocessing_latency.sample_file})
+                    </h3>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Pipeline Stage</th>
+                          <th>Mean Latency (ms)</th>
+                          <th>Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>Audio Preprocessing (FFmpeg + Mel/MFCC)</td>
+                          <td>{experiments.optimization.preprocessing_latency.audio_preprocess.mean_ms} ms</td>
+                          <td>16 kHz mono extraction + 64-bin Mel + 40 MFCC/Delta</td>
+                        </tr>
+                        <tr>
+                          <td>Video Preprocessing (OpenCV + YuNet Face Crop)</td>
+                          <td>{experiments.optimization.preprocessing_latency.video_preprocess_yunet.mean_ms} ms</td>
+                          <td>16 uniformly sampled frames + CNN face detection</td>
+                        </tr>
+                        <tr>
+                          <td><strong>End-to-End Inference (Preprocess + ONNX FP32, no XAI)</strong></td>
+                          <td><strong>{experiments.optimization.end_to_end_latency.onnx_fp32_no_xai_ms} ms</strong></td>
+                          <td>Fastest production verification mode</td>
+                        </tr>
+                        <tr>
+                          <td>End-to-End Inference (Preprocess + PyTorch FP32, no XAI)</td>
+                          <td>{experiments.optimization.end_to_end_latency.pytorch_fp32_no_xai_ms} ms</td>
+                          <td>Standard PyTorch CPU forward pass</td>
+                        </tr>
+                        <tr>
+                          <td>Complete Interactive XAI Pipeline (Preprocess + Grad-CAM + 5× MC + 12× Occlusion + PNGs)</td>
+                          <td>{experiments.optimization.end_to_end_latency.pytorch_fp32_full_xai_ms ?? "N/A"} ms</td>
+                          <td>Full forensic auditing mode used when XAI checkbox is enabled</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </>
+                )}
+              </>
             )}
           </section>
         </div>
@@ -737,7 +945,7 @@ export default function App() {
 
       {activeTab === "architecture" && (
         <section className="card">
-          <h2>System Architecture &amp; Loaded Checkpoints</h2>
+          <h2>System Architecture, Checkpoints &amp; Audited Dataset Provenance</h2>
           {!modelInfo ? (
             <p className="muted">Loading model metadata from /api/model-info...</p>
           ) : (
@@ -758,13 +966,12 @@ export default function App() {
                 </table>
               </div>
               <div>
-                <h3>Active Artifacts &amp; Dataset Manifest</h3>
+                <h3>Active Artifacts &amp; Dataset Split Disclosure</h3>
+                <div className="alert-box">
+                  <strong>Dataset Split Audit Note:</strong> Evaluated on a <strong>600-clip balanced subset</strong> (420 train / 90 val / 90 test) drawn from the <strong>7,602 paired clips</strong> of official <strong>AVLips v1.0</strong> (Liu et al., NeurIPS 2024). Splits are strictly <strong>clip-disjoint</strong> (0 video hash overlaps, 0 test audio overlaps); speaker IDs are not published in AVLips metadata so speaker-level disjointness is unverified.
+                </div>
                 <p className="muted">
                   Checkpoints detected: <code>{modelInfo.checkpoints.files.join(", ") || "None yet"}</code>
-                </p>
-                <p className="muted">
-                  Calibration Temperature: <strong>{modelInfo.calibration_temperature}</strong> · Abstention Threshold:{" "}
-                  <strong>{modelInfo.abstention_threshold}</strong>
                 </p>
                 {experiments?.dataset_report && (
                   <pre
@@ -773,7 +980,7 @@ export default function App() {
                       padding: 12,
                       borderRadius: 8,
                       overflow: "auto",
-                      maxHeight: 280,
+                      maxHeight: 260,
                       fontSize: "0.78rem",
                       border: "1px solid #334155",
                     }}

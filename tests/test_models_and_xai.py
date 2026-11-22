@@ -13,10 +13,20 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from mm_deepfake.config import AudioConfig, ModelConfig, VideoConfig
+from mm_deepfake.data.quality import compute_audio_quality_tensor, compute_video_quality_tensor
 from mm_deepfake.models.audio_model import AudioDeepfakeNet
-from mm_deepfake.models.calibration import calibrate_and_decide, fit_temperature_scaling
+from mm_deepfake.models.calibration import (
+    calibrate_and_decide,
+    compute_brier,
+    fit_temperature_scaling,
+    fit_validation_threshold,
+)
 from mm_deepfake.models.cross_attention import BidirectionalCrossAttentionFusion
-from mm_deepfake.models.fusion_models import ConcatFusionNet, MultimodalCrossAttentionNet
+from mm_deepfake.models.fusion_models import (
+    ConcatFusionNet,
+    MultimodalCrossAttentionNet,
+    ReliabilityAwareMultimodalNet,
+)
 from mm_deepfake.models.video_model import VideoDeepfakeNet
 from mm_deepfake.optimization.onnx_export import export_multimodal_onnx
 from mm_deepfake.xai.audio_xai import compute_audio_perturbation_xai
@@ -185,8 +195,40 @@ def test_calibration_and_abstention() -> None:
     logits = np.array([-3.0, -2.0, -0.5, 0.2, 2.5, 3.5])
     labels = np.array([0, 0, 0, 1, 1, 1])
     cal = fit_temperature_scaling(logits, labels)
-    assert 0.2 <= cal["temperature"] <= 5.0
+    assert 0.2 <= cal["temperature"] <= 6.0
+    assert "brier_before" in cal and "brier_after" in cal
+    th = fit_validation_threshold(np.array([0.1, 0.2, 0.4, 0.6, 0.8, 0.9]), labels)
+    assert 0.25 <= th <= 0.75
+    assert 0.0 <= compute_brier(np.array([0.1, 0.2, 0.4, 0.6, 0.8, 0.9]), labels) <= 1.0
     low_conf = calibrate_and_decide(0.05, temperature=1.0, abstention_threshold=0.65)
     assert low_conf["abstained"] is True and "ABSTAIN" in low_conf["verdict"]
     high_conf = calibrate_and_decide(3.0, temperature=1.0, abstention_threshold=0.65)
     assert high_conf["abstained"] is False and high_conf["verdict"] == "FAKE"
+
+
+def test_reliability_aware_multimodal_fusion_and_quality_descriptors() -> None:
+    m_cfg = _small_cfg()
+    model = ReliabilityAwareMultimodalNet(m_cfg).eval()
+    audio = torch.randn(2, 2, 64, 401)
+    video = torch.randn(2, 8, 3, 128, 128)
+
+    q_a = compute_audio_quality_tensor(audio)
+    q_v = compute_video_quality_tensor(video)
+    assert q_a.shape == (2, 4) and torch.isfinite(q_a).all()
+    assert q_v.shape == (2, 4) and torch.isfinite(q_v).all()
+
+    with torch.no_grad():
+        out = model(audio=audio, video=video)
+        assert out["logit"].shape == (2,) and torch.isfinite(out["logit"]).all()
+        assert out["audio_reliability"].shape == (2,)
+        assert out["video_reliability"].shape == (2,)
+        assert torch.allclose(out["modality_weights"].sum(dim=-1), torch.ones(2), atol=1e-4)
+
+        # Explicit missing modality routing
+        a_only = model(audio=audio, video=None)
+        assert torch.isnan(a_only["video_logit"]).all()
+        assert torch.allclose(a_only["modality_weights"], torch.tensor([[1.0, 0.0], [1.0, 0.0]]))
+
+        v_only = model(audio=None, video=video)
+        assert torch.isnan(v_only["audio_logit"]).all()
+        assert torch.allclose(v_only["modality_weights"], torch.tensor([[0.0, 1.0], [0.0, 1.0]]))

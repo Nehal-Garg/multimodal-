@@ -224,3 +224,148 @@ class BidirectionalCrossAttentionFusion(nn.Module):
             "attn_v2a": attn_v2a,  # [B, T_v, T_a]
             "modality_weights": modality_weights,  # [B, 2] -> [w_audio, w_video]
         }
+
+
+class ReliabilityAwareCrossAttentionFusion(nn.Module):
+    """Research Extension: Reliability-Aware Adaptive Bidirectional Cross-Attention Fusion.
+
+    Addresses v1 gate collapse by:
+      1. LayerNorm-balancing audio and video pooled embeddings prior to gating & interaction.
+      2. Conditioning per-modality reliability estimators on real input-derived signal quality
+         descriptors (`audio_quality [B, 4]`, `video_quality [B, 4]`) + semantic representations.
+      3. Computing adaptive reliability-weighted fusion with explicit missing-modality masking.
+    """
+
+    def __init__(
+        self,
+        audio_dim: int = 256,
+        video_dim: int = 256,
+        fusion_dim: int = 256,
+        num_heads: int = 4,
+        dropout: float = 0.35,
+        quality_dim: int = 4,
+    ) -> None:
+        super().__init__()
+        self.fusion_dim = fusion_dim
+        self.quality_dim = quality_dim
+
+        self.audio_align = nn.Sequential(
+            nn.Linear(audio_dim, fusion_dim),
+            nn.LayerNorm(fusion_dim),
+            nn.GELU(),
+        )
+        self.video_align = nn.Sequential(
+            nn.Linear(video_dim, fusion_dim),
+            nn.LayerNorm(fusion_dim),
+            nn.GELU(),
+        )
+        self.pos_enc = SinusoidalPositionalEncoding(fusion_dim)
+
+        self.a2v_attn = CrossAttentionLayer(fusion_dim, num_heads=num_heads, dropout=dropout)
+        self.v2a_attn = CrossAttentionLayer(fusion_dim, num_heads=num_heads, dropout=dropout)
+
+        self.audio_pool = nn.Linear(fusion_dim, 1)
+        self.video_pool = nn.Linear(fusion_dim, 1)
+
+        # Balance modality magnitudes before gating & fusion
+        self.norm_pooled_a = nn.LayerNorm(fusion_dim)
+        self.norm_pooled_v = nn.LayerNorm(fusion_dim)
+
+        # Per-modality reliability estimators conditioned on semantic embedding + signal quality
+        self.audio_rel_net = nn.Sequential(
+            nn.Linear(fusion_dim + quality_dim, 64),
+            nn.LayerNorm(64),
+            nn.GELU(),
+            nn.Dropout(dropout * 0.5),
+            nn.Linear(64, 1),
+        )
+        self.video_rel_net = nn.Sequential(
+            nn.Linear(fusion_dim + quality_dim, 64),
+            nn.LayerNorm(64),
+            nn.GELU(),
+            nn.Dropout(dropout * 0.5),
+            nn.Linear(64, 1),
+        )
+        # Learnable gate temperature initialized > 1 to prevent early hard collapse
+        self.gate_log_temp = nn.Parameter(torch.tensor(0.4))
+
+        self.fusion_proj = nn.Sequential(
+            nn.Linear(fusion_dim * 3 + 2, fusion_dim),
+            nn.LayerNorm(fusion_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+        )
+
+    def forward(
+        self,
+        audio_tokens: torch.Tensor,
+        video_tokens: torch.Tensor,
+        audio_quality: Optional[torch.Tensor] = None,
+        video_quality: Optional[torch.Tensor] = None,
+        audio_mask: Optional[torch.Tensor] = None,
+        video_mask: Optional[torch.Tensor] = None,
+    ) -> Dict[str, torch.Tensor]:
+        b, t_a, _ = audio_tokens.shape
+        t_v = video_tokens.shape[1]
+        device = audio_tokens.device
+
+        if audio_mask is None:
+            audio_mask = torch.ones(b, device=device, dtype=torch.float32)
+        if video_mask is None:
+            video_mask = torch.ones(b, device=device, dtype=torch.float32)
+        if audio_quality is None:
+            audio_quality = torch.ones((b, self.quality_dim), device=device, dtype=audio_tokens.dtype)
+        if video_quality is None:
+            video_quality = torch.ones((b, self.quality_dim), device=device, dtype=video_tokens.dtype)
+
+        h_a = self.pos_enc(self.audio_align(audio_tokens))
+        h_v = self.pos_enc(self.video_align(video_tokens))
+
+        a_pad = (audio_mask < 0.5).unsqueeze(1).expand(b, t_a)
+        v_pad = (video_mask < 0.5).unsqueeze(1).expand(b, t_v)
+
+        h_a_cross, attn_a2v = self.a2v_attn(query=h_a, key_value=h_v, kv_padding_mask=v_pad)
+        h_v_cross, attn_v2a = self.v2a_attn(query=h_v, key_value=h_a, kv_padding_mask=a_pad)
+
+        w_a_t = torch.softmax(self.audio_pool(h_a_cross).squeeze(-1), dim=-1)
+        w_v_t = torch.softmax(self.video_pool(h_v_cross).squeeze(-1), dim=-1)
+        pooled_a = self.norm_pooled_a(torch.bmm(w_a_t.unsqueeze(1), h_a_cross).squeeze(1))
+        pooled_v = self.norm_pooled_v(torch.bmm(w_v_t.unsqueeze(1), h_v_cross).squeeze(1))
+
+        a_present = (audio_mask >= 0.5).float().unsqueeze(-1)
+        v_present = (video_mask >= 0.5).float().unsqueeze(-1)
+        pooled_a = pooled_a * a_present
+        pooled_v = pooled_v * v_present
+
+        # Reliability scores in (0, 1) masked to 0 when modality is missing
+        rel_a_logit = self.audio_rel_net(torch.cat([pooled_a, audio_quality], dim=-1))  # [B, 1]
+        rel_v_logit = self.video_rel_net(torch.cat([pooled_v, video_quality], dim=-1))  # [B, 1]
+        rel_a = torch.sigmoid(rel_a_logit) * a_present
+        rel_v = torch.sigmoid(rel_v_logit) * v_present
+
+        gate_temp = torch.exp(self.gate_log_temp).clamp(0.5, 4.0)
+        gate_logits = torch.cat([rel_a_logit, rel_v_logit], dim=-1) / gate_temp
+        avail = torch.cat([a_present, v_present], dim=-1)
+        gate_logits = gate_logits.masked_fill(avail < 0.5, -1e9)
+        modality_weights = torch.softmax(gate_logits, dim=-1) * avail
+        modality_weights = modality_weights / modality_weights.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+
+        weighted_sum = modality_weights[:, 0:1] * pooled_a + modality_weights[:, 1:2] * pooled_v
+        both_present = a_present * v_present
+        interaction_prod = pooled_a * pooled_v * both_present
+        interaction_diff = torch.abs(pooled_a - pooled_v) * both_present
+
+        fused_embedding = self.fusion_proj(
+            torch.cat([weighted_sum, interaction_prod, interaction_diff, rel_a, rel_v], dim=-1)
+        )
+
+        return {
+            "fused_embedding": fused_embedding,
+            "pooled_audio": pooled_a,
+            "pooled_video": pooled_v,
+            "attn_a2v": attn_a2v,
+            "attn_v2a": attn_v2a,
+            "modality_weights": modality_weights,
+            "audio_reliability": rel_a.squeeze(-1),
+            "video_reliability": rel_v.squeeze(-1),
+        }

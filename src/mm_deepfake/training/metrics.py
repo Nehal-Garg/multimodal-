@@ -19,7 +19,7 @@ from sklearn.metrics import (
     roc_curve,
 )
 
-from mm_deepfake.models.calibration import compute_ece
+from mm_deepfake.models.calibration import compute_brier, compute_ece
 
 
 def compute_classification_metrics(
@@ -44,6 +44,7 @@ def compute_classification_metrics(
 
     cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
     ece = compute_ece(y_prob, y_true)
+    brier = compute_brier(y_prob, y_true)
 
     return {
         "accuracy": acc,
@@ -52,6 +53,8 @@ def compute_classification_metrics(
         "f1": f1,
         "roc_auc": auc if not np.isnan(auc) else None,
         "ece": ece,
+        "brier_score": brier,
+        "threshold": float(threshold),
         "confusion_matrix": cm.tolist(),
         "num_samples": int(y_true.size),
     }
