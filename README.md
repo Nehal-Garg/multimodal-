@@ -89,3 +89,18 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 # Terminal 2 — React + Vite Dashboard (http://127.0.0.1:5173)
 npm --prefix frontend run dev
 ```
+
+---
+
+## Team Contributions
+
+The following is the team's agreed division of presentation responsibilities and module ownership for the project. It describes the areas each member is responsible for explaining and coordinating; it should not be interpreted as a claim about individual Git commit authorship.
+
+| Team Member | Assigned Area | Responsibilities |
+|---|---|---|
+| **Semantika Sharma** | System Architecture, Backend & Integration | Explain the end-to-end architecture, FastAPI backend, React/Vite dashboard integration, model/API integration, and overall system workflow. |
+| **Saniya Sawant** | Audio Deepfake Detection | Explain audio preprocessing, 16 kHz mono handling, Log-Mel/MFCC feature extraction, the ResNet18 audio encoder, and audio-branch evaluation. |
+| **Nehal Garg** | Video Deepfake Detection & Explainability | Explain video frame sampling, YuNet face detection and cropping, the MobileNetV3-Small + Bi-GRU video encoder, Grad-CAM/frame-level explanations, and video-branch evaluation. |
+
+**Shared project work:** Dataset preparation and verification, multimodal fusion experiments, robustness and calibration evaluation, testing, documentation, and final demonstration are collaborative project activities.
+
