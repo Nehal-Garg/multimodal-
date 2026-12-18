@@ -1,0 +1,11 @@
+Multi-Modal Deepfake Detection — Held-Out Test Samples (AVLips v1.0)
+====================================================================
+All 8 clips are genuine held-out test-split samples (never seen in training).
+
+Paired Real Samples (Video + Audio):
+  - real_video_1.mp4 + real_audio_1.wav  : REAL (AVLips test clip #2355)
+  - real_video_2.mp4 + real_audio_2.wav  : REAL (AVLips test clip #2248)
+
+Paired Fake Samples (Video + Audio):
+  - fake_video_1.mp4 + fake_audio_1.wav  : FAKE (AVLips test clip #3586)
+  - fake_video_2.mp4 + fake_audio_2.wav  : FAKE (AVLips test clip #3173)

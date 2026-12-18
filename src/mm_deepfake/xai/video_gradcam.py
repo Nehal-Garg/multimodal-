@@ -28,6 +28,7 @@ def compute_video_gradcam(
     frames_tensor: torch.Tensor,
     frames_rgb: np.ndarray,
     max_visual_frames: int = 8,
+    temperature: float = 1.0,
 ) -> Dict[str, Any]:
     """Compute real Grad-CAM heatmaps on the last spatial conv block of `VideoDeepfakeNet`.
 
@@ -79,7 +80,13 @@ def compute_video_gradcam(
 
         t_len = cam.shape[0]
         h_img, w_img = frames_rgb.shape[1], frames_rgb.shape[2]
-        frame_probs = torch.sigmoid(out["frame_logits"].detach().squeeze(0)).cpu().numpy().tolist()
+        # Score each Bi-GRU temporal frame token with the trained video classifier head
+        # (frame_head is unsupervised in clip-level training, whereas classifier is trained on seq_tokens)
+        with torch.no_grad():
+            seq_tokens = out["seq_tokens"].detach()  # [1, T, D]
+            trained_frame_logits = video_net.classifier(seq_tokens).squeeze(-1).squeeze(0)  # [T]
+            temp = max(float(temperature), 1e-4)
+            frame_probs = torch.sigmoid(trained_frame_logits / temp).cpu().numpy().tolist()
         frame_attn = out["frame_weights"].detach().squeeze(0).cpu().numpy().tolist()
 
         # Select representative frames (highest anomaly + evenly spaced)

@@ -149,6 +149,7 @@ def explain_multimodal_prediction(
             video_net=model.video_net,
             frames_tensor=video_tensor,
             frames_rgb=frames_rgb,
+            temperature=t_video,
         )
 
     cross_attn_b64 = None
